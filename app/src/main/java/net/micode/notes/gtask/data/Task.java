@@ -1,4 +1,8 @@
 /*
+ * [代码标注] 本文件由小组逐方法添加中文注释，用于说明同步实体的职责与同步协议。
+ * 原文件路径：Task.java
+ */
+/*
  * Copyright (c) 2010-2011, The MiCode Open Source Community (www.micode.net)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -32,6 +36,13 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 
+/**
+ * 远端“便签”节点（对应 Google Tasks 中的一条任务）。
+ *
+ * <p>标注说明：Task 用一个 JSON 字符串保存便签正文（mNotes），
+ * 并通过 mParent / mPriorSibling 两个引用表达“属于哪个文件夹”和“排在谁后面”，
+ * 这正是 Google Tasks 表达层级与顺序的方式。</p>
+ */
 public class Task extends Node {
     private static final String TAG = Task.class.getSimpleName();
 
@@ -54,6 +65,7 @@ public class Task extends Node {
         mMetaInfo = null;
     }
 
+    // 标注：组装新建任务的请求体：标题、正文、父列表、前驱兄弟节点。
     public JSONObject getCreateAction(int actionId) {
         JSONObject js = new JSONObject();
 
@@ -103,6 +115,7 @@ public class Task extends Node {
         return js;
     }
 
+    // 标注：组装更新任务的请求体，只上报发生变化的部分。
     public JSONObject getUpdateAction(int actionId) {
         JSONObject js = new JSONObject();
 
@@ -135,6 +148,7 @@ public class Task extends Node {
         return js;
     }
 
+    // 标注：解析远端返回的任务字段（标题、正文、完成状态、修改时间）。
     public void setContentByRemoteJSON(JSONObject js) {
         if (js != null) {
             try {
@@ -175,6 +189,7 @@ public class Task extends Node {
         }
     }
 
+    // 标注：用本地 SqlNote 的 JSON 填充节点，作为“上报本地修改”的输入。
     public void setContentByLocalJSON(JSONObject js) {
         if (js == null || !js.has(GTaskStringUtils.META_HEAD_NOTE)
                 || !js.has(GTaskStringUtils.META_HEAD_DATA)) {
@@ -204,6 +219,7 @@ public class Task extends Node {
         }
     }
 
+    // 标注：把当前节点序列化为本地比对用的 JSON（含 gid 与版本）。
     public JSONObject getLocalJSONFromContent() {
         String name = getName();
         try {
@@ -247,6 +263,7 @@ public class Task extends Node {
         }
     }
 
+    // 标注：记录该任务对应的便签元数据（本地 note/data 的关联信息）。
     public void setMetaInfo(MetaData metaData) {
         if (metaData != null && metaData.getNotes() != null) {
             try {
@@ -258,6 +275,7 @@ public class Task extends Node {
         }
     }
 
+    // 标注：比对本地游标，决定该任务是新增、更新、删除还是冲突。
     public int getSyncAction(Cursor c) {
         try {
             JSONObject noteInfo = null;
@@ -311,39 +329,48 @@ public class Task extends Node {
         return SYNC_ACTION_ERROR;
     }
 
+    // 标注：判断该任务是否有实质内容；空便签不上报，避免污染远端。
     public boolean isWorthSaving() {
         return mMetaInfo != null || (getName() != null && getName().trim().length() > 0)
                 || (getNotes() != null && getNotes().trim().length() > 0);
     }
 
+    // 标注：设置完成状态（清单模式下的勾选状态）。
     public void setCompleted(boolean completed) {
         this.mCompleted = completed;
     }
 
+    // 标注：设置任务正文（便签内容序列化后的字符串）。
     public void setNotes(String notes) {
         this.mNotes = notes;
     }
 
+    // 标注：设置前驱兄弟节点，用于维持同一列表内的顺序。
     public void setPriorSibling(Task priorSibling) {
         this.mPriorSibling = priorSibling;
     }
 
+    // 标注：设置所属的任务列表（对应便签的文件夹）。
     public void setParent(TaskList parent) {
         this.mParent = parent;
     }
 
+    // 标注：读取完成状态。
     public boolean getCompleted() {
         return this.mCompleted;
     }
 
+    // 标注：读取任务正文。
     public String getNotes() {
         return this.mNotes;
     }
 
+    // 标注：读取前驱兄弟节点。
     public Task getPriorSibling() {
         return this.mPriorSibling;
     }
 
+    // 标注：读取所属任务列表。
     public TaskList getParent() {
         return this.mParent;
     }

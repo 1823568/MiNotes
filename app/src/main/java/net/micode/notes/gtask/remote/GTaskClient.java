@@ -1,4 +1,8 @@
 /*
+ * [代码标注] 本文件由小组逐方法添加中文注释，用于说明与 Google Tasks 通信的协议细节。
+ * 原文件路径：GTaskClient.java
+ */
+/*
  * Copyright (c) 2010-2011, The MiCode Open Source Community (www.micode.net)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -61,6 +65,14 @@ import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
 
 
+/**
+ * Google Tasks 的 HTTP 客户端：负责登录、鉴权、报文收发与响应解析。
+ *
+ * <p>标注说明：本类把“与远端服务通信”的细节全部收敛在这里——用 AccountManager
+ * 获取 Google 账户的 authToken，用 HttpClient 换取 GTL cookie，再以固定的
+ * action_list 报文格式提交增删改查。上层 GTaskManager 只关心“拿到 JSON 数组”，
+ * 不需要知道 HTTP、GZip/Deflate 解压和 cookie 的存在。</p>
+ */
 public class GTaskClient {
     private static final String TAG = GTaskClient.class.getSimpleName();
 
@@ -90,6 +102,7 @@ public class GTaskClient {
 
     private JSONArray mUpdateArray;
 
+    // 标注：单例构造：字段全部回到初始值，mClientVersion=-1 表示尚未登录拿到服务端版本。
     private GTaskClient() {
         mHttpClient = null;
         mGetUrl = GTASK_GET_URL;
@@ -102,6 +115,7 @@ public class GTaskClient {
         mUpdateArray = null;
     }
 
+    // 标注：单例入口，synchronized 保证多线程下只创建一个实例。
     public static synchronized GTaskClient getInstance() {
         if (mInstance == null) {
             mInstance = new GTaskClient();
@@ -109,9 +123,11 @@ public class GTaskClient {
         return mInstance;
     }
 
+    // 标注：登录总入口：5 分钟内复用登录态；账户切换或超时后重新取 token；
     public boolean login(Activity activity) {
         // we suppose that the cookie would expire after 5 minutes
         // then we need to re-login
+        // 标注：cookie 有效期按 5 分钟估算，超时即视为未登录。
         final long interval = 1000 * 60 * 5;
         if (mLastLoginTime + interval < System.currentTimeMillis()) {
             mLoggedin = false;
@@ -137,6 +153,7 @@ public class GTaskClient {
         }
 
         // login with custom domain if necessary
+        // 标注：非 gmail.com 的账户使用企业域名专用路径 a/<domain>/。
         if (!(mAccount.name.toLowerCase().endsWith("gmail.com") || mAccount.name.toLowerCase()
                 .endsWith("googlemail.com"))) {
             StringBuilder url = new StringBuilder(GTASK_URL).append("a/");
@@ -164,6 +181,7 @@ public class GTaskClient {
         return true;
     }
 
+    // 标注：通过 AccountManager 取 goanna_mobile 权限的 authToken；invalidateToken 为真时先作废旧 token 再递归重取。
     private String loginGoogleAccount(Activity activity, boolean invalidateToken) {
         String authToken;
         AccountManager accountManager = AccountManager.get(activity);
@@ -190,6 +208,7 @@ public class GTaskClient {
         }
 
         // get the token now
+        // 标注：goanna_mobile 是 Google Tasks 移动端使用的鉴权 scope。
         AccountManagerFuture<Bundle> accountManagerFuture = accountManager.getAuthToken(account,
                 "goanna_mobile", null, activity, null, null);
         try {
@@ -207,6 +226,7 @@ public class GTaskClient {
         return authToken;
     }
 
+    // 标注：先尝试换 cookie，失败则作废 token 重新取一次再试，最多两轮，避免无限重试。
     private boolean tryToLoginGtask(Activity activity, String authToken) {
         if (!loginGtask(authToken)) {
             // maybe the auth token is out of date, now let's invalidate the
@@ -225,6 +245,7 @@ public class GTaskClient {
         return true;
     }
 
+    // 标注：用 authToken 换 GTL cookie，并从返回页面的 _setup(...) 脚本里解析客户端版本号。
     private boolean loginGtask(String authToken) {
         int timeoutConnection = 10000;
         int timeoutSocket = 15000;
@@ -247,6 +268,7 @@ public class GTaskClient {
             List<Cookie> cookies = mHttpClient.getCookieStore().getCookies();
             boolean hasAuthCookie = false;
             for (Cookie cookie : cookies) {
+                // 标注：GTL 前缀的 cookie 才是 Tasks 的登录凭据。
                 if (cookie.getName().contains("GTL")) {
                     hasAuthCookie = true;
                 }
@@ -280,10 +302,12 @@ public class GTaskClient {
         return true;
     }
 
+    // 标注：动作 id 单调递增，服务端用它把请求与响应一一对应。
     private int getActionId() {
         return mActionId++;
     }
 
+    // 标注：统一设置表单 Content-Type 与 AT 头，后者是 Google Tasks 旧接口要求的标记。
     private HttpPost createHttpPost() {
         HttpPost httpPost = new HttpPost(mPostUrl);
         httpPost.setHeader("Content-Type", "application/x-www-form-urlencoded;charset=utf-8");
@@ -291,6 +315,7 @@ public class GTaskClient {
         return httpPost;
     }
 
+    // 标注：按 Content-Encoding 选择 GZip/Deflate 解压，再逐行拼接成字符串。
     private String getResponseContent(HttpEntity entity) throws IOException {
         String contentEncoding = null;
         if (entity.getContentEncoding() != null) {
@@ -299,6 +324,7 @@ public class GTaskClient {
         }
 
         InputStream input = entity.getContent();
+        // 标注：服务端可能返回 gzip，也可能是裸 deflate 流，需要分别处理。
         if (contentEncoding != null && contentEncoding.equalsIgnoreCase("gzip")) {
             input = new GZIPInputStream(entity.getContent());
         } else if (contentEncoding != null && contentEncoding.equalsIgnoreCase("deflate")) {
@@ -323,6 +349,7 @@ public class GTaskClient {
         }
     }
 
+    // 标注：所有写操作的公共出口：未登录直接失败；网络/协议错误包成 NetworkFailureException，JSON 解析失败包成 ActionFailureException。
     private JSONObject postRequest(JSONObject js) throws NetworkFailureException {
         if (!mLoggedin) {
             Log.e(TAG, "please login first");
@@ -360,6 +387,7 @@ public class GTaskClient {
         }
     }
 
+    // 标注：创建任务：先提交积压的更新，再发单条 create 动作，最后用响应里的新 id 回填 gid。
     public void createTask(Task task) throws NetworkFailureException {
         commitUpdate();
         try {
@@ -386,6 +414,7 @@ public class GTaskClient {
         }
     }
 
+    // 标注：创建任务列表，流程与 createTask 相同，只是报文由 TaskList 生成。
     public void createTaskList(TaskList tasklist) throws NetworkFailureException {
         commitUpdate();
         try {
@@ -412,6 +441,7 @@ public class GTaskClient {
         }
     }
 
+    // 标注：把 addUpdateNode 攒下的批量更新一次性提交，成功后清空缓冲。
     public void commitUpdate() throws NetworkFailureException {
         if (mUpdateArray != null) {
             try {
@@ -433,10 +463,12 @@ public class GTaskClient {
         }
     }
 
+    // 标注：把一条 update 动作加入缓冲；超过 10 条先提交一次，防止单请求过大被服务端拒绝。
     public void addUpdateNode(Node node) throws NetworkFailureException {
         if (node != null) {
             // too many update items may result in an error
             // set max to 10 items
+            // 标注：单次请求的动作数上限，超过则先提交一次。
             if (mUpdateArray != null && mUpdateArray.length() > 10) {
                 commitUpdate();
             }
@@ -447,6 +479,7 @@ public class GTaskClient {
         }
     }
 
+    // 标注：移动任务：同列表内移动要带 prior_sibling_id 保持顺序，跨列表移动才带 dest_list。
     public void moveTask(Task task, TaskList preParent, TaskList curParent)
             throws NetworkFailureException {
         commitUpdate();
@@ -460,6 +493,7 @@ public class GTaskClient {
                     GTaskStringUtils.GTASK_JSON_ACTION_TYPE_MOVE);
             action.put(GTaskStringUtils.GTASK_JSON_ACTION_ID, getActionId());
             action.put(GTaskStringUtils.GTASK_JSON_ID, task.getGid());
+            // 标注：同列表内移动需要指定前驱兄弟节点，跨列表则不需要。
             if (preParent == curParent && task.getPriorSibling() != null) {
                 // put prioring_sibing_id only if moving within the tasklist and
                 // it is not the first one
@@ -467,6 +501,7 @@ public class GTaskClient {
             }
             action.put(GTaskStringUtils.GTASK_JSON_SOURCE_LIST, preParent.getGid());
             action.put(GTaskStringUtils.GTASK_JSON_DEST_PARENT, curParent.getGid());
+            // 标注：只有跨列表移动才带目标列表 id。
             if (preParent != curParent) {
                 // put the dest_list only if moving between tasklists
                 action.put(GTaskStringUtils.GTASK_JSON_DEST_LIST, curParent.getGid());
@@ -486,6 +521,7 @@ public class GTaskClient {
         }
     }
 
+    // 标注：删除节点：先置删除标记再生成 update 报文，服务端以 deleted 字段表示软删除。
     public void deleteNode(Node node) throws NetworkFailureException {
         commitUpdate();
         try {
@@ -509,6 +545,7 @@ public class GTaskClient {
         }
     }
 
+    // 标注：拉取任务列表：GET 首页并解析 _setup(...) 中的 t.lists 数组。
     public JSONArray getTaskLists() throws NetworkFailureException {
         if (!mLoggedin) {
             Log.e(TAG, "please login first");
@@ -547,6 +584,7 @@ public class GTaskClient {
         }
     }
 
+    // 标注：按 gid 拉取单个列表下的全部任务，get_deleted=false 表示不返回已删除项。
     public JSONArray getTaskList(String listGid) throws NetworkFailureException {
         commitUpdate();
         try {
@@ -575,10 +613,12 @@ public class GTaskClient {
         }
     }
 
+    // 标注：返回当前登录的 Google 账户，供同步完成后展示账户名。
     public Account getSyncAccount() {
         return mAccount;
     }
 
+    // 标注：丢弃尚未提交的更新缓冲，用于同步失败后的清理。
     public void resetUpdateArray() {
         mUpdateArray = null;
     }
