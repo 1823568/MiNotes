@@ -25,4 +25,9 @@
     <item
         android:id="@+id/menu_empty_trash"
         android:title="@string/menu_empty_trash"/>
+
+    <!-- [新增] 回收站保留期设置，仅回收站文件夹可见 -->
+    <item
+        android:id="@+id/menu_trash_retention"
+        android:title="@string/menu_trash_retention"/>
 </menu>

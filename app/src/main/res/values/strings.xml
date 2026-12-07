@@ -153,6 +153,12 @@
     <string name="menu_mode_view">进入阅读模式</string>
     <string name="menu_mode_edit">进入编辑模式</string>
     <string name="info_read_only_mode">已进入阅读模式，再次点击菜单可解锁</string>
+    <string name="menu_trash_retention">Trash retention</string>
+    <string name="trash_retention_title">Trash retention</string>
+    <string name="trash_retention_never">Never clean automatically</string>
+    <string name="trash_retention_days">%1$d days</string>
+    <string name="trash_retention_auto_cleaned">Cleaned %1$d expired note(s)</string>
+
     <string name="menu_empty_trash">Empty trash</string>
     <string name="alert_title_empty_trash">Empty trash</string>
     <string name="alert_message_empty_trash">All notes in the trash folder will be deleted permanently. Continue?</string>
