@@ -68,6 +68,7 @@ import net.micode.notes.model.WorkingNote;
 import net.micode.notes.tool.BackupUtils;
 import net.micode.notes.tool.DataUtils;
 import net.micode.notes.tool.ResourceParser;
+import net.micode.notes.tool.TrashRetention;
 import net.micode.notes.ui.NotesListAdapter.AppWidgetAttribute;
 import net.micode.notes.widget.NoteWidgetProvider_2x;
 import net.micode.notes.widget.NoteWidgetProvider_4x;
@@ -145,6 +146,65 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
          * Insert an introduction when user firstly use this application
          */
         setAppInfoFromRawRes();
+
+        // [新增] 回收站保留期：启动时后台清一次过期便签，不阻塞界面
+        autoCleanTrash();
+    }
+
+    /**
+     * [新增功能] 回收站过期自动清理。
+     *
+     * <p>清理由后台线程执行，只有真的删掉条目时才提示，避免每次启动都弹一句“没有可清理的”。
+     * 删除成功后重新查询列表，保证界面上不再显示已被清掉的条目。</p>
+     */
+    private void autoCleanTrash() {
+        TrashRetention.cleanExpiredAsync(this, new TrashRetention.OnCleanFinishedListener() {
+            @Override
+            public void onCleanFinished(int count) {
+                if (count <= 0 || isFinishing()) {
+                    return;
+                }
+                Toast.makeText(NotesListActivity.this,
+                        getString(R.string.trash_retention_auto_cleaned, count),
+                        Toast.LENGTH_SHORT).show();
+                if (mState == ListEditState.NOTE_LIST) {
+                    startAsyncNotesListQuery();
+                }
+            }
+        });
+    }
+
+    /**
+     * [新增功能] 回收站保留期设置：四档单选，立即生效（下次启动时按新值清理）。
+     */
+    private void showRetentionDialog() {
+        final int[] presets = TrashRetention.PRESET_DAYS;
+        final int current = TrashRetention.getRetentionDays(this);
+        String[] labels = new String[presets.length];
+        int checked = 0;
+        for (int i = 0; i < presets.length; i++) {
+            labels[i] = describeRetention(presets[i]);
+            if (presets[i] == current) {
+                checked = i;
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.trash_retention_title)
+                .setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        TrashRetention.setRetentionDays(NotesListActivity.this, presets[which]);
+                        dialog.dismiss();
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private String describeRetention(int days) {
+        return days == TrashRetention.NEVER_CLEAN
+                ? getString(R.string.trash_retention_never)
+                : getString(R.string.trash_retention_days, days);
     }
 
     @Override
@@ -864,6 +924,11 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
             if (emptyTrashItem != null) {
                 emptyTrashItem.setVisible(mCurrentFolderId == Notes.ID_TRASH_FOLER);
             }
+            // [新增] 同上，保留期设置也只对回收站有意义
+            MenuItem retentionItem = menu.findItem(R.id.menu_trash_retention);
+            if (retentionItem != null) {
+                retentionItem.setVisible(mCurrentFolderId == Notes.ID_TRASH_FOLER);
+            }
         } else if (mState == ListEditState.CALL_RECORD_FOLDER) {
             getMenuInflater().inflate(R.menu.call_record_folder, menu);
         } else {
@@ -908,6 +973,10 @@ public class NotesListActivity extends Activity implements OnClickListener, OnIt
                 break;
             case R.id.menu_empty_trash: {
                 showEmptyTrashDialog();
+                break;
+            }
+            case R.id.menu_trash_retention: {
+                showRetentionDialog();
                 break;
             }
             case R.id.menu_open_trash: {

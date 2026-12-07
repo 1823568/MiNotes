@@ -21,4 +21,8 @@
     <dimen name="text_font_size_medium">20sp</dimen>
     <dimen name="text_font_size_normal">17sp</dimen>
     <dimen name="text_font_size_small">14sp</dimen>
+    <!-- [缺陷修复] 语音条目原先用 setPadding(30,20,30,20) 写死像素值，无法适配不同屏幕密度 -->
+    <dimen name="audio_item_padding_horizontal">30dp</dimen>
+    <dimen name="audio_item_padding_vertical">20dp</dimen>
+    <dimen name="audio_item_margin_vertical">10dp</dimen>
 </resources>

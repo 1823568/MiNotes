@@ -221,6 +221,9 @@ public class NoteEditActivity extends Activity implements OnClickListener,
     private Pattern mPattern;
 
     private static final int REQUEST_CODE_RECORD_AUDIO = 101;
+
+    /** [缺陷修复] 语音播放进度刷新间隔，原为散落在 postDelayed 里的魔法数字 500 */
+    private static final int AUDIO_PROGRESS_REFRESH_MS = 500;
     private MediaRecorder mRecorder;
     private boolean mIsRecording = false;
     private String mRecordFileName; // 临时存储路径
@@ -375,12 +378,18 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         try {
             final LinearLayout audioItem = new LinearLayout(this);
             audioItem.setOrientation(LinearLayout.HORIZONTAL);
-            audioItem.setBackgroundColor(0xFFE0E0E0);
-            audioItem.setPadding(30, 20, 30, 20);
+            // [缺陷修复] 原来写死 0xFFE0E0E0 与 setPadding(30,20,30,20)，
+            // 颜色与像素值散落在代码里，既不利于换肤也不能适配不同密度，改为引用资源
+            audioItem.setBackgroundColor(androidx.core.content.ContextCompat.getColor(this,
+                    R.color.audio_item_background));
+            int paddingH = getResources().getDimensionPixelSize(R.dimen.audio_item_padding_horizontal);
+            int paddingV = getResources().getDimensionPixelSize(R.dimen.audio_item_padding_vertical);
+            audioItem.setPadding(paddingH, paddingV, paddingH, paddingV);
             LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT);
-            itemParams.setMargins(0, 10, 0, 10);
+            int marginV = getResources().getDimensionPixelSize(R.dimen.audio_item_margin_vertical);
+            itemParams.setMargins(0, marginV, 0, marginV);
             audioItem.setLayoutParams(itemParams);
 
             // 1. 播放按钮
@@ -499,7 +508,7 @@ public class NoteEditActivity extends Activity implements OnClickListener,
                         long current = mPlayer.getCurrentPosition();
                         tvTime.setText(formatTime(current) + " / " + formatTime(totalDuration));
                         // 500ms 刷新一次
-                        mUiHandler.postDelayed(this, 500);
+                        mUiHandler.postDelayed(this, AUDIO_PROGRESS_REFRESH_MS);
                     }
                 }
             };
@@ -515,16 +524,39 @@ public class NoteEditActivity extends Activity implements OnClickListener,
 
         } catch (IOException e) {
             android.util.Log.e(TAG, "Play audio failed", e);
+            // [缺陷修复] setDataSource/prepare 抛异常时 mPlayer 已创建但从未释放，
+            // 底层 AudioTrack 与解码器句柄会泄漏；此处统一走 releasePlayer 回收
+            releasePlayer();
+        }
+    }
+
+    /**
+     * [缺陷修复] 统一释放播放器。
+     * 原实现直接调用 stop()/release()，但当 MediaPlayer 处于 Idle/Error 状态时
+     * stop() 会抛 IllegalStateException；先 reset() 回到 Idle 再释放，可避免二次崩溃。
+     */
+    private void releasePlayer() {
+        if (mPlayer == null) {
+            return;
+        }
+        try {
+            mPlayer.reset();
+        } catch (IllegalStateException e) {
+            android.util.Log.w(TAG, "reset player in illegal state", e);
+        }
+        try {
+            mPlayer.release();
+        } catch (IllegalStateException e) {
+            android.util.Log.w(TAG, "release player in illegal state", e);
+        } finally {
+            mPlayer = null;
         }
     }
 
     // 封装停止播放的逻辑，复用代码
     private void stopCurrentPlayer() {
-        if (mPlayer != null) {
-            mPlayer.stop();
-            mPlayer.release();
-            mPlayer = null;
-        }
+        // [缺陷修复] 改为统一入口，异常状态下也不会抛 IllegalStateException
+        releasePlayer();
 
         // 停止计时器
         if (mUiHandler != null && mUpdateTimerRunnable != null) {
@@ -1217,7 +1249,9 @@ public class NoteEditActivity extends Activity implements OnClickListener,
         if (mWorkingNote.getNoteId() > 0) {
             Intent intent = new Intent(this, AlarmReceiver.class);
             intent.setData(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, mWorkingNote.getNoteId()));
-            PendingIntent pendingIntent = PendingIntent.getBroadcast(this, 0, intent, 0);
+            // [缺陷修复] 同上：Android 12+ 必须指定可变性；这里既要能取消也要能覆盖，故用 UPDATE_CURRENT
+            PendingIntent pendingIntent = PendingIntent.getBroadcast(this, 0, intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             AlarmManager alarmManager = ((AlarmManager) getSystemService(ALARM_SERVICE));
             showAlertHeader();
             if(!set) {
@@ -1495,6 +1529,9 @@ public class NoteEditActivity extends Activity implements OnClickListener,
             mAiSummaryClient = null;
         }
         dismissAiProgress();
+        // [缺陷修复] 兜底：Activity 被系统直接销毁（如配置变更、进程回收）时 onPause 不一定走完，
+        // 这里再释放一次播放器，保证音频资源不泄漏
+        stopCurrentPlayer();
         super.onDestroy();
     }
 

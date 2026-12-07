@@ -129,6 +129,12 @@
     <plurals name="search_results_title">
         <item quantity="other"><xliff:g id="NUMBER">%1$s</xliff:g> 条符合“<xliff:g id="SEARCH">%2$s</xliff:g>”的搜索结果</item>
     </plurals>
+    <string name="menu_trash_retention">保留期</string>
+    <string name="trash_retention_title">回收站保留期</string>
+    <string name="trash_retention_never">不自动清理</string>
+    <string name="trash_retention_days">%1$d 天</string>
+    <string name="trash_retention_auto_cleaned">已自动清理 %1$d 条过期便签</string>
+
 
     <string name="menu_empty_trash">清空回收站</string>
     <string name="alert_title_empty_trash">清空回收站</string>

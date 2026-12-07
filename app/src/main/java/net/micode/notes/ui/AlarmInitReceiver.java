@@ -53,7 +53,10 @@ public class AlarmInitReceiver extends BroadcastReceiver {
                     long alertDate = c.getLong(COLUMN_ALERTED_DATE);
                     Intent sender = new Intent(context, AlarmReceiver.class);
                     sender.setData(ContentUris.withAppendedId(Notes.CONTENT_NOTE_URI, c.getLong(COLUMN_ID)));
-                    PendingIntent pendingIntent = PendingIntent.getBroadcast(context, 0, sender, 0);
+                    // [缺陷修复] Android 12(API 31) 起必须显式声明可变性，否则创建 PendingIntent 时直接抛
+                    // IllegalArgumentException；FLAG_UPDATE_CURRENT 保证重复开机重注册时取到同一个 PendingIntent
+                    PendingIntent pendingIntent = PendingIntent.getBroadcast(context, 0, sender,
+                            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                     AlarmManager alermManager = (AlarmManager) context
                             .getSystemService(Context.ALARM_SERVICE);
                     alermManager.set(AlarmManager.RTC_WAKEUP, alertDate, pendingIntent);
