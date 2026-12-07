@@ -17,4 +17,6 @@
 
 <resources>
     <color name="user_query_highlight">#335b5b5b</color>
+    <!-- [缺陷修复] 语音条目底色原为代码中的魔法值 0xFFE0E0E0，抽到资源便于统一主题 -->
+    <color name="audio_item_background">#FFE0E0E0</color>
 </resources>
