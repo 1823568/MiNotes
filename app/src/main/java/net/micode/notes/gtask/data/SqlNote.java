@@ -1,4 +1,8 @@
 /*
+ * [代码标注] 本文件由小组逐方法添加中文注释，用于说明 note 表的快照与提交策略。
+ * 原文件路径：SqlNote.java
+ */
+/*
  * Copyright (c) 2010-2011, The MiCode Open Source Community (www.micode.net)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -38,6 +42,14 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 
 
+/**
+ * 一条便签（或文件夹）的本地快照，是同步算法与数据库之间的适配层。
+ *
+ * <p>标注说明：GTaskManager 不直接读 Cursor，而是把一行封装成 SqlNote——
+ * 它缓存 note 表字段、按需加载 data 行、记录发生变化的列（mDiffNoteValues），
+ * 提交时只写差异。这样同步过程中的读写与普通界面操作走同一套 ContentProvider，
+ * 触发器维护的计数/摘要也不会被绕过。</p>
+ */
 public class SqlNote {
     private static final String TAG = SqlNote.class.getSimpleName();
 
@@ -122,6 +134,7 @@ public class SqlNote {
 
     private ArrayList<SqlData> mDataList;
 
+    // 标注：新建便签：给默认背景色、当前时间、TYPE_NOTE，mIsCreate=true 表示还没入库。
     public SqlNote(Context context) {
         mContext = context;
         mContentResolver = context.getContentResolver();
@@ -143,17 +156,20 @@ public class SqlNote {
         mDataList = new ArrayList<SqlData>();
     }
 
+    // 标注：从查询行装载；只有普通便签才继续加载 data 行。
     public SqlNote(Context context, Cursor c) {
         mContext = context;
         mContentResolver = context.getContentResolver();
         mIsCreate = false;
         loadFromCursor(c);
         mDataList = new ArrayList<SqlData>();
+        // 标注：只有普通便签才有 data 行，文件夹不需要。
         if (mType == Notes.TYPE_NOTE)
             loadDataContent();
         mDiffNoteValues = new ContentValues();
     }
 
+    // 标注：按 id 先查一行再装载，供“取指定便签”的场景使用。
     public SqlNote(Context context, long id) {
         mContext = context;
         mContentResolver = context.getContentResolver();
@@ -166,6 +182,7 @@ public class SqlNote {
 
     }
 
+    // 标注：按 id 查询单行；moveToNext 成功后复用另一个 loadFromCursor 重载。
     private void loadFromCursor(long id) {
         Cursor c = null;
         try {
@@ -185,6 +202,7 @@ public class SqlNote {
         }
     }
 
+    // 标注：按 PROJECTION_NOTE 的列序读入字段（SYNC_ID/GTASK_ID 只作为列存在，不缓存在字段里）。
     private void loadFromCursor(Cursor c) {
         mId = c.getLong(ID_COLUMN);
         mAlertDate = c.getLong(ALERTED_DATE_COLUMN);
@@ -200,6 +218,7 @@ public class SqlNote {
         mVersion = c.getLong(VERSION_COLUMN);
     }
 
+    // 标注：加载该便签的所有 data 行，构造 SqlData 列表。
     private void loadDataContent() {
         Cursor c = null;
         mDataList.clear();
@@ -226,6 +245,8 @@ public class SqlNote {
         }
     }
 
+    // 标注：按类型分三支：系统文件夹不可改；普通文件夹只改 snippet/type；
+    // 便签逐字段比较后写入差异，并同步 data 列表（远端新增的行在本地新建 SqlData）。
     public boolean setContent(JSONObject js) {
         try {
             JSONObject note = js.getJSONObject(GTaskStringUtils.META_HEAD_NOTE);
@@ -235,6 +256,7 @@ public class SqlNote {
                 // for folder we can only update the snnipet and type
                 String snippet = note.has(NoteColumns.SNIPPET) ? note
                         .getString(NoteColumns.SNIPPET) : "";
+                // 标注：值没变就不进差异集合，减少写库和同步量。
                 if (mIsCreate || !mSnippet.equals(snippet)) {
                     mDiffNoteValues.put(NoteColumns.SNIPPET, snippet);
                 }
@@ -247,6 +269,7 @@ public class SqlNote {
                 }
                 mType = type;
             } else if (note.getInt(NoteColumns.TYPE) == Notes.TYPE_NOTE) {
+                // 标注：便签的正文、清单项、附件元数据都放在 data 数组里。
                 JSONArray dataArray = js.getJSONArray(GTaskStringUtils.META_HEAD_DATA);
                 long id = note.has(NoteColumns.ID) ? note.getLong(NoteColumns.ID) : INVALID_ID;
                 if (mIsCreate || mId != id) {
@@ -343,6 +366,7 @@ public class SqlNote {
                         }
                     }
 
+                    // 标注：远端多出来的 data 行，在本地新建一条 SqlData。
                     if (sqlData == null) {
                         sqlData = new SqlData(mContext);
                         mDataList.add(sqlData);
@@ -359,6 +383,7 @@ public class SqlNote {
         return true;
     }
 
+    // 标注：序列化：便签含全部字段和 data 数组，文件夹只含 id/type/snippet。
     public JSONObject getContent() {
         try {
             JSONObject js = new JSONObject();
@@ -407,41 +432,52 @@ public class SqlNote {
         return null;
     }
 
+    // 标注：修改父文件夹（对应便签移动）。
     public void setParentId(long id) {
         mParentId = id;
         mDiffNoteValues.put(NoteColumns.PARENT_ID, id);
     }
 
+    // 标注：绑定远端 gid，作为本地记录与远端节点的关联键。
     public void setGtaskId(String gid) {
         mDiffNoteValues.put(NoteColumns.GTASK_ID, gid);
     }
 
+    // 标注：记录远端修改时间，作为下一轮比较的基线。
     public void setSyncId(long syncId) {
         mDiffNoteValues.put(NoteColumns.SYNC_ID, syncId);
     }
 
+    // 标注：清除本地修改标志，表示本地改动已经同步出去。
     public void resetLocalModified() {
         mDiffNoteValues.put(NoteColumns.LOCAL_MODIFIED, 0);
     }
 
+    // 标注：本地自增 id。
     public long getId() {
         return mId;
     }
 
+    // 标注：父文件夹 id。
     public long getParentId() {
         return mParentId;
     }
 
+    // 标注：摘要——文件夹名或便签首行文字。
     public String getSnippet() {
         return mSnippet;
     }
 
+    // 标注：是否为普通便签（而非文件夹）。
     public boolean isNoteType() {
         return mType == Notes.TYPE_NOTE;
     }
 
+    // 标注：入库：新建走 insert 并级联提交 data 行；更新只提交差异列，
+    // validateVersion 时用 VERSION 做乐观锁；结束后重新 load 刷新内存状态。
     public void commit(boolean validateVersion) {
         if (mIsCreate) {
+            // 标注：新建时主键由数据库生成，外部带来的 id 要去掉。
             if (mId == INVALID_ID && mDiffNoteValues.containsKey(NoteColumns.ID)) {
                 mDiffNoteValues.remove(NoteColumns.ID);
             }
@@ -468,6 +504,7 @@ public class SqlNote {
                 throw new IllegalStateException("Try to update note with invalid id");
             }
             if (mDiffNoteValues.size() > 0) {
+                // 标注：每次更新递增版本号，供乐观锁比较。
                 mVersion ++;
                 int result = 0;
                 if (!validateVersion) {
@@ -477,6 +514,7 @@ public class SqlNote {
                     });
                 } else {
                     result = mContentResolver.update(Notes.CONTENT_NOTE_URI, mDiffNoteValues, "("
+                            // 标注：版本不高于本地才允许覆盖，防止同步期间的用户修改被冲掉。
                             + NoteColumns.ID + "=?) AND (" + NoteColumns.VERSION + "<=?)",
                             new String[] {
                                     String.valueOf(mId), String.valueOf(mVersion)

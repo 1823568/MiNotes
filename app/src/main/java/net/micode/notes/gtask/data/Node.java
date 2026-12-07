@@ -1,4 +1,8 @@
 /*
+ * [代码标注] 本文件由小组逐方法添加中文注释，用于说明同步实体的职责与同步协议。
+ * 原文件路径：Node.java
+ */
+/*
  * Copyright (c) 2010-2011, The MiCode Open Source Community (www.micode.net)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -20,6 +24,13 @@ import android.database.Cursor;
 
 import org.json.JSONObject;
 
+/**
+ * 同步节点抽象类。
+ *
+ * <p>标注说明：Node 把“远端对象”的公共属性（全局 id、名称、最后修改时间、删除标记）
+ * 和“同步动作协议”（生成创建/更新报文、按本地游标判定同步动作）收敛到一处，
+ * 具体的报文格式由子类 Task / TaskList 实现，属于典型的模板方法模式。</p>
+ */
 public abstract class Node {
     public static final int SYNC_ACTION_NONE = 0;
 
@@ -66,34 +77,42 @@ public abstract class Node {
 
     public abstract int getSyncAction(Cursor c);
 
+    // 标注：设置远端全局 id，用于把本地记录与 Google Tasks 中的对象关联起来。
     public void setGid(String gid) {
         this.mGid = gid;
     }
 
+    // 标注：设置节点名称（便签摘要或文件夹名）。
     public void setName(String name) {
         this.mName = name;
     }
 
+    // 标注：记录最后修改时间，用于冲突判定。
     public void setLastModified(long lastModified) {
         this.mLastModified = lastModified;
     }
 
+    // 标注：标记该节点是否已在远端删除。
     public void setDeleted(boolean deleted) {
         this.mDeleted = deleted;
     }
 
+    // 标注：读取远端全局 id。
     public String getGid() {
         return this.mGid;
     }
 
+    // 标注：读取节点名称。
     public String getName() {
         return this.mName;
     }
 
+    // 标注：读取最后修改时间。
     public long getLastModified() {
         return this.mLastModified;
     }
 
+    // 标注：读取删除标记。
     public boolean getDeleted() {
         return this.mDeleted;
     }

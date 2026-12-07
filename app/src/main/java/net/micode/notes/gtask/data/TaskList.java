@@ -1,4 +1,8 @@
 /*
+ * [代码标注] 本文件由小组逐方法添加中文注释，用于说明远端任务列表（文件夹）的语义。
+ * 原文件路径：TaskList.java
+ */
+/*
  * Copyright (c) 2010-2011, The MiCode Open Source Community (www.micode.net)
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -30,6 +34,13 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 
 
+/**
+ * 远端任务列表，对应本地的一个便签文件夹。
+ *
+ * <p>标注说明：TaskList 继承 Node，除 gid/名称/修改时间外还维护子任务的有序集合
+ * mChildren。Google Tasks 用“前驱兄弟节点”表达顺序，所以增删子任务时除了改
+ * ArrayList，还要同步维护 Task 的 priorSibling 与 parent 两个反向引用。</p>
+ */
 public class TaskList extends Node {
     private static final String TAG = TaskList.class.getSimpleName();
 
@@ -37,12 +48,14 @@ public class TaskList extends Node {
 
     private ArrayList<Task> mChildren;
 
+    // 标注：初始化空列表，mIndex 默认 1（远端列表的排序位）。
     public TaskList() {
         super();
         mChildren = new ArrayList<Task>();
         mIndex = 1;
     }
 
+    // 标注：生成 create 动作报文：group 类型 + 名称 + index。
     public JSONObject getCreateAction(int actionId) {
         JSONObject js = new JSONObject();
 
@@ -55,6 +68,7 @@ public class TaskList extends Node {
             js.put(GTaskStringUtils.GTASK_JSON_ACTION_ID, actionId);
 
             // index
+            // 标注：index 决定文件夹在远端的显示顺序。
             js.put(GTaskStringUtils.GTASK_JSON_INDEX, mIndex);
 
             // entity_delta
@@ -74,6 +88,7 @@ public class TaskList extends Node {
         return js;
     }
 
+    // 标注：生成 update 动作报文：只带 name 和 deleted，列表没有内容体。
     public JSONObject getUpdateAction(int actionId) {
         JSONObject js = new JSONObject();
 
@@ -103,6 +118,7 @@ public class TaskList extends Node {
         return js;
     }
 
+    // 标注：从远端 JSON 读 gid、最后修改时间和名称。
     public void setContentByRemoteJSON(JSONObject js) {
         if (js != null) {
             try {
@@ -129,6 +145,7 @@ public class TaskList extends Node {
         }
     }
 
+    // 标注：从本地快照构造名称：普通文件夹用 snippet，系统文件夹用固定的默认名/通话记录名。
     public void setContentByLocalJSON(JSONObject js) {
         if (js == null || !js.has(GTaskStringUtils.META_HEAD_NOTE)) {
             Log.w(TAG, "setContentByLocalJSON: nothing is avaiable");
@@ -157,6 +174,7 @@ public class TaskList extends Node {
         }
     }
 
+    // 标注：反向转换——去掉 miui 前缀，再按名称判断是系统文件夹还是普通文件夹。
     public JSONObject getLocalJSONFromContent() {
         try {
             JSONObject js = new JSONObject();
@@ -183,10 +201,12 @@ public class TaskList extends Node {
         }
     }
 
+    // 标注：文件夹的判定比便签简单：只比较 LOCAL_MODIFIED 与 SYNC_ID 两个标志。
     public int getSyncAction(Cursor c) {
         try {
             if (c.getInt(SqlNote.LOCAL_MODIFIED_COLUMN) == 0) {
                 // there is no local update
+                // 标注：本地同步 id 与远端修改时间一致，说明两边都没改过。
                 if (c.getLong(SqlNote.SYNC_ID_COLUMN) == getLastModified()) {
                     // no update both side
                     return SYNC_ACTION_NONE;
@@ -205,6 +225,7 @@ public class TaskList extends Node {
                     return SYNC_ACTION_UPDATE_REMOTE;
                 } else {
                     // for folder conflicts, just apply local modification
+                    // 标注：文件夹冲突时以本地为准（注释里说明了这是简化处理）。
                     return SYNC_ACTION_UPDATE_REMOTE;
                 }
             }
@@ -216,16 +237,19 @@ public class TaskList extends Node {
         return SYNC_ACTION_ERROR;
     }
 
+    // 标注：子任务数量。
     public int getChildTaskCount() {
         return mChildren.size();
     }
 
+    // 标注：追加到末尾，同时维护 priorSibling/parent 双向引用。
     public boolean addChildTask(Task task) {
         boolean ret = false;
         if (task != null && !mChildren.contains(task)) {
             ret = mChildren.add(task);
             if (ret) {
                 // need to set prior sibling and parent
+                // 标注：新追加的任务以前一个任务为前驱兄弟。
                 task.setPriorSibling(mChildren.isEmpty() ? null : mChildren
                         .get(mChildren.size() - 1));
                 task.setParent(this);
@@ -234,6 +258,7 @@ public class TaskList extends Node {
         return ret;
     }
 
+    // 标注：插入到指定下标，并修正前后节点的 priorSibling。
     public boolean addChildTask(Task task, int index) {
         if (index < 0 || index > mChildren.size()) {
             Log.e(TAG, "add child task: invalid index");
@@ -260,6 +285,7 @@ public class TaskList extends Node {
         return true;
     }
 
+    // 标注：移除并清空引用，把后继节点的前驱接到前一个节点上。
     public boolean removeChildTask(Task task) {
         boolean ret = false;
         int index = mChildren.indexOf(task);
@@ -272,6 +298,7 @@ public class TaskList extends Node {
                 task.setParent(null);
 
                 // update the task list
+                // 标注：删除后把后继节点的前驱指向前一个。
                 if (index != mChildren.size()) {
                     mChildren.get(index).setPriorSibling(
                             index == 0 ? null : mChildren.get(index - 1));
@@ -281,6 +308,7 @@ public class TaskList extends Node {
         return ret;
     }
 
+    // 标注：移动 = 先删后插；索引非法或任务不在列表时返回 false。
     public boolean moveChildTask(Task task, int index) {
 
         if (index < 0 || index >= mChildren.size()) {
@@ -299,6 +327,7 @@ public class TaskList extends Node {
         return (removeChildTask(task) && addChildTask(task, index));
     }
 
+    // 标注：按 gid 线性查找子任务（列表规模很小，无需建索引）。
     public Task findChildTaskByGid(String gid) {
         for (int i = 0; i < mChildren.size(); i++) {
             Task t = mChildren.get(i);
@@ -309,10 +338,12 @@ public class TaskList extends Node {
         return null;
     }
 
+    // 标注：返回任务在列表中的下标。
     public int getChildTaskIndex(Task task) {
         return mChildren.indexOf(task);
     }
 
+    // 标注：按下标取任务，越界返回 null。
     public Task getChildTaskByIndex(int index) {
         if (index < 0 || index >= mChildren.size()) {
             Log.e(TAG, "getTaskByIndex: invalid index");
@@ -321,6 +352,7 @@ public class TaskList extends Node {
         return mChildren.get(index);
     }
 
+    // 标注：另一个按 gid 取任务的方法，方法名沿用原拼写错误。
     public Task getChilTaskByGid(String gid) {
         for (Task task : mChildren) {
             if (task.getGid().equals(gid))
@@ -329,14 +361,17 @@ public class TaskList extends Node {
         return null;
     }
 
+    // 标注：把内部列表暴露给同步算法遍历。
     public ArrayList<Task> getChildTaskList() {
         return this.mChildren;
     }
 
+    // 标注：设置远端排序位。
     public void setIndex(int index) {
         this.mIndex = index;
     }
 
+    // 标注：读取远端排序位。
     public int getIndex() {
         return this.mIndex;
     }
